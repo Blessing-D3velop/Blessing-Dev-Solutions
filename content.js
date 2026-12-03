@@ -1,8 +1,23 @@
 /* Loads your projects, package prices and monthly plans from the database (edited in admin.html).
    Loaded AFTER script.js. If the database is empty or unreachable, the site keeps the content in script.js. */
 (function () {
-  const hide = ["packagesGrid", "plansGrid"].map(id => document.getElementById(id)).filter(Boolean);
+  /* WHAT COMES FROM THE DATABASE (edited in admin.html)
+     true  = the website shows what is saved in the database
+     false = the website keeps what is written in script.js
+     Right now your packages and monthly plans come from script.js. */
+  const FROM_DATABASE = { projects: true, packages: false, plans: false };
+
+  const hide = [FROM_DATABASE.packages && "packagesGrid", FROM_DATABASE.plans && "plansGrid"]
+    .filter(Boolean).map(id => document.getElementById(id)).filter(Boolean);
   hide.forEach(el => { el.style.visibility = "hidden"; }); // avoids a flash of old prices
+
+  // Default to South African rand. Visitors can still switch to US dollars with the currency toggle.
+  try {
+    if (typeof selectedCurrency !== "undefined" && selectedCurrency !== "ZAR") {
+      selectedCurrency = "ZAR";
+      refreshPrices();
+    }
+  } catch (e) { /* keep whatever script.js rendered */ }
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 5000);
@@ -65,17 +80,18 @@
       const websites = (data.projects || []).filter(p => p.kind !== "fullstack");
       const fullstack = (data.projects || []).filter(p => p.kind === "fullstack");
 
-      if ((data.packages || []).length) replaceAll(PACKAGES, data.packages);
-      if ((data.plans || []).length) replaceAll(PLANS, data.plans);
+      let pricesChanged = false;
+      if (FROM_DATABASE.packages && (data.packages || []).length) { replaceAll(PACKAGES, data.packages); pricesChanged = true; }
+      if (FROM_DATABASE.plans && (data.plans || []).length) { replaceAll(PLANS, data.plans); pricesChanged = true; }
 
-      if (websites.length) {
+      if (FROM_DATABASE.projects && websites.length) {
         replaceAll(PROJECTS, websites);
         activeFilter = "All";
         renderFilters();
         renderWork();
       }
 
-      refreshPrices(); // redraws packages, plans and the "from" price
+      if (pricesChanged) refreshPrices(); // redraws packages, plans and the "from" price
 
       const all = (data.projects || []);
       if (all.length) {
@@ -92,4 +108,21 @@
       clearTimeout(timer);
       hide.forEach(el => { el.style.visibility = ""; });
     });
+})();
+
+/* Message shown when PayFast sends the customer back to the website (return_url / cancel_url). */
+(function paymentReturn() {
+  const params = new URLSearchParams(location.search);
+  const state = params.get("payment");
+  if (state !== "return" && state !== "cancel") return;
+
+  const message = state === "return"
+    ? "Thank you! Your payment was received and your subscription is being set up."
+    : "Payment cancelled. No money was taken. You can try again any time, or message Blessing on WhatsApp for help.";
+
+  params.delete("payment");
+  const rest = params.toString();
+  history.replaceState(null, "", location.pathname + (rest ? "?" + rest : "") + location.hash);
+
+  setTimeout(() => { if (typeof toast === "function") toast(message); }, 500);
 })();

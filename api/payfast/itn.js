@@ -45,8 +45,13 @@ module.exports = async (req, res) => {
     const { base, withPassphrase } = buildParamString(pairs, passphrase);
     const expectedSignature = crypto.createHash("md5").update(withPassphrase).digest("hex");
     if (!data.signature || expectedSignature !== data.signature) {
+      console.warn("PayFast ITN rejected: signature did not match", { fields: pairs.map(([k]) => k).join(",") });
       return res.status(400).send("Invalid signature");
     }
+
+    console.log("PayFast ITN received", {
+      status: data.payment_status, reference: data.m_payment_id, amount: data.amount_gross, pf: data.pf_payment_id
+    });
 
     // 2. Ignore other merchants / non-complete payments (acknowledge so PayFast stops retrying).
     if (data.merchant_id !== merchantId || data.payment_status !== "COMPLETE") {

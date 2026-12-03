@@ -124,7 +124,7 @@
   $("#signout").addEventListener("click", signOut);
 
   /* ---------- tabs ---------- */
-  const TABS = [["reviews", "Reviews"], ["plans", "Monthly plans"], ["packages", "Build packages"], ["projects", "Projects"]];
+  const TABS = [["reviews", "Reviews"], ["plans", "Monthly plans"], ["packages", "Build packages"], ["projects", "Projects"], ["payments", "Payment check"]];
   function renderTabs() {
     $("#tabs").innerHTML = TABS.map(([k, l]) => `<button type="button" data-tab="${k}" aria-pressed="${k === tab}">${l}</button>`).join("");
   }
@@ -134,6 +134,7 @@
     $("#view").innerHTML = "<p>Loading...</p>";
     try {
       if (tab === "reviews") renderReviews(await api(`/api/reviews/admin?status=${reviewStatus}`));
+      else if (tab === "payments") renderPayments();
       else { data = await api("/api/admin/content"); renderContent(); }
     } catch (e) {
       if (e.status === 401) { signOut(); $("#loginErr").textContent = "Wrong password."; $("#loginErr").hidden = false; return; }
@@ -159,6 +160,15 @@
             <button class="danger" data-ra="delete" data-id="${r.id}">Delete</button>
           </div>
         </article>`).join("") : "<p>Nothing here yet.</p>"}`;
+  }
+
+  /* ---------- payment check ---------- */
+  function renderPayments() {
+    $("#view").innerHTML = `
+      <h2>Payment check</h2>
+      <p>Checks that PayFast payments are set up correctly on the website you are viewing right now. It never shows your secret keys.</p>
+      <p><button class="primary" data-check>Run payment check</button></p>
+      <div id="checkOut"></div>`;
   }
 
   /* ---------- content editors (plans, packages, projects) ---------- */
@@ -307,6 +317,15 @@
       try { await api("/api/reviews/admin", { method: "POST", body: JSON.stringify({ action: b.dataset.ra, id: b.dataset.id }) }); toast("Done."); loadTab(); }
       catch (err) { toast(err.message, true); b.disabled = false; }
       return;
+    }
+    if ((b = t.closest("[data-check]"))) {
+      const out = $("#checkOut"); b.disabled = true; out.innerHTML = "<p>Checking...</p>";
+      try {
+        const r = await api("/api/admin/payfast-check");
+        const icon = { ok: "\u2705", warn: "\u26A0\uFE0F", fail: "\u274C" };
+        out.innerHTML = r.checks.map(c => `<article class="card rcard"><strong>${icon[c.status] || ""} ${esc(c.name)}</strong><div class="text" style="margin-bottom:0">${esc(c.detail)}</div></article>`).join("");
+      } catch (err) { out.innerHTML = `<p class="err">${esc(err.message)}</p>`; }
+      b.disabled = false; return;
     }
     if ((b = t.closest("[data-add]"))) { adding = b.dataset.add; return renderContent(); }
     if (t.closest("[data-cancel]")) { adding = null; return renderContent(); }

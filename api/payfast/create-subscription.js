@@ -43,7 +43,7 @@ function createSignature(orderedFields, passphrase) {
   return crypto.createHash("md5").update(parts.join("&")).digest("hex");
 }
 
-module.exports = async (req, res) => {
+async function handle(req, res) {
   if (req.method !== "POST") {
     res.setHeader("Allow", "POST");
     return res.status(405).json({ error: "Method not allowed." });
@@ -55,8 +55,14 @@ module.exports = async (req, res) => {
   const sandbox = process.env.PAYFAST_SANDBOX === "true";
 
   if (!merchantId || !merchantKey || !passphrase) {
+    const missing = [
+      !merchantId && "PAYFAST_MERCHANT_ID",
+      !merchantKey && "PAYFAST_MERCHANT_KEY",
+      !passphrase && "PAYFAST_PASSPHRASE"
+    ].filter(Boolean).join(", ");
+    console.error("PayFast variables missing on this deployment:", missing);
     return res.status(500).json({
-      error: "PayFast is not configured on the server. Check the Vercel environment variables."
+      error: "Payments are not available right now. Please message Blessing on WhatsApp and we'll sort it out."
     });
   }
 
@@ -103,6 +109,8 @@ module.exports = async (req, res) => {
     cycles: "0"
   };
 
+  console.log("PayFast subscription started", { plan: planId, amount: plan.amount, mode: sandbox ? "sandbox" : "live", notify: rawFields.notify_url });
+
   const fields = orderFields(rawFields);
   const signature = createSignature(fields, passphrase);
   const submittedFields = { ...fields, signature };
@@ -112,4 +120,16 @@ module.exports = async (req, res) => {
     : "https://www.payfast.co.za/eng/process";
 
   return res.status(200).json({ paymentUrl, fields: submittedFields });
+}
+
+module.exports = async (req, res) => {
+  try {
+    return await handle(req, res);
+  } catch (error) {
+    // Always answer with a readable message (and log the real reason in Vercel > Logs).
+    console.error("create-subscription crashed:", (error && error.stack) || error);
+    return res.status(500).json({
+      error: "Payment could not be started. Please try again, or message Blessing on WhatsApp for help."
+    });
+  }
 };

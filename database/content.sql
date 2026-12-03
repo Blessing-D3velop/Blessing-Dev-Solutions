@@ -73,7 +73,7 @@ begin
   if not exists (select 1 from public.projects) then
     insert into public.projects (name, domain, category, note, image, kind, sort_order) values
       ('Concepto Ink Tattoos', 'concepto-ink.com', 'Tattoo', 'Tattoo studio website', 'images/work/concepto-ink-tattoos.jpeg', 'website', 0),
-      ('Rabie Ridge Tattoos', 'rabi-ridge-tattoos.co.za', 'Tattoo', 'Tattoo studio website', 'images/work/rabie-ridge-tattoos.jpeg', 'website', 10),
+      ('Rabie Ridge Tattoos', 'www.rabie-ridge-tattoos.co.za', 'Tattoo', 'Tattoo studio website', 'images/work/rabie-ridge-tattoos.jpeg', 'website', 10),
       ('Gin Tattoos', 'gin-tattoos.co.za', 'Tattoo', 'Tattoo studio website', 'images/work/gin-tattoos.jpeg', 'website', 20),
       ('Tribal Tattoo Garden', 'tribal-tattoo-garden.online', 'Tattoo', 'Tattoo studio website', 'images/work/tribal-tattoo-garden.jpeg', 'website', 30),
       ('Beauty Spa Potch', 'beautyspapotch.co.za', 'Spa', 'Luxury spa with service tabs and booking', 'images/work/beauty-spa-potch.jpeg', 'website', 40),
