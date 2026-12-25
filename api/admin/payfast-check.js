@@ -19,17 +19,6 @@ module.exports = async (req, res) => {
     ? "SANDBOX (test mode). No real money is taken. Set PAYFAST_SANDBOX to false for real customers."
     : "LIVE. Real payments are taken.");
 
-  const siteUrl = (process.env.SITE_URL || "").trim();
-  let base = `https://${req.headers.host}`;
-  if (!siteUrl) {
-    add("SITE_URL", "warn", `Not set, so PayFast notifications go to ${base}.`);
-  } else if (!/^https:\/\/[^\s/]+/i.test(siteUrl)) {
-    add("SITE_URL", "fail", `"${siteUrl}" is not a valid address. It must start with https:// (for example https://blessing-dev-solutions-sxcb.vercel.app).`);
-  } else {
-    base = siteUrl.replace(/\/+$/, "");
-    add("SITE_URL", "ok", `PayFast notifications go to ${base}/api/payfast/itn`);
-  }
-
   for (const id of Object.keys(DEFAULT_PLANS)) {
     try {
       const plan = await getPlan(id, { publishedOnly: true });
@@ -39,18 +28,46 @@ module.exports = async (req, res) => {
     }
   }
 
-  try {
+  const here = `https://${req.headers.host}`;
+
+  async function probe(base) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 7000);
-    const response = await fetch(`${base}/api/payfast/itn`, { method: "GET", redirect: "manual", signal: controller.signal });
-    clearTimeout(timer);
-    if (response.status === 405) add("PayFast notification address", "ok", "Reachable from the internet.");
-    else if (response.status === 401 || response.status === 403) add("PayFast notification address", "fail", `Blocked (${response.status}). Vercel Deployment Protection or Vercel Authentication is probably on. Turn it off for Production in Vercel > Settings > Deployment Protection.`);
-    else if (response.status === 404) add("PayFast notification address", "fail", "Not found (404). The file api/payfast/itn.js is missing from the deployment.");
-    else if (response.status >= 300 && response.status < 400) add("PayFast notification address", "warn", `Redirects (${response.status}). PayFast may not follow redirects. Point SITE_URL at the final address.`);
-    else add("PayFast notification address", "warn", `Answered with status ${response.status}.`);
+    try {
+      const response = await fetch(`${base}/api/payfast/itn`, { method: "GET", redirect: "manual", signal: controller.signal });
+      return response.status;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  // 1. The address customers use. Payment notifications from PayFast are sent here.
+  try {
+    const status = await probe(here);
+    if (status === 405) add("PayFast notification address", "ok", `${here}/api/payfast/itn is reachable from the internet.`);
+    else if (status === 401 || status === 403) add("PayFast notification address", "fail", `Blocked (${status}). Vercel Deployment Protection or Vercel Authentication is probably on. Turn it off for Production in Vercel > Settings > Deployment Protection.`);
+    else if (status === 404) add("PayFast notification address", "fail", "Not found (404). The file api/payfast/itn.js is missing from the deployment.");
+    else if (status >= 300 && status < 400) add("PayFast notification address", "warn", `${here} redirects (${status}). Open the admin page on the final address your customers use.`);
+    else add("PayFast notification address", "warn", `Answered with status ${status}.`);
   } catch (error) {
     add("PayFast notification address", "warn", `Could not be reached from the server: ${error.message}`);
+  }
+
+  // 2. SITE_URL is no longer used for payments. It is only reported here for information.
+  const siteUrl = (process.env.SITE_URL || "").trim().replace(/\/+$/, "");
+  if (!siteUrl) {
+    add("SITE_URL (not used for payments)", "ok", "Not set. Payments use the address the customer is on.");
+  } else if (!/^https:\/\/[^\s/]+/i.test(siteUrl)) {
+    add("SITE_URL (not used for payments)", "warn", `"${siteUrl}" is not a valid address, but payments no longer depend on it.`);
+  } else if (siteUrl === here) {
+    add("SITE_URL (not used for payments)", "ok", `Matches ${here}.`);
+  } else {
+    let note = "";
+    try {
+      const status = await probe(siteUrl);
+      if (status >= 300 && status < 400) note = ` It redirects (${status}), which is why the old check warned.`;
+    } catch (error) { /* ignore */ }
+    add("SITE_URL (not used for payments)", "ok", `Set to ${siteUrl}, which is different from ${here}. Payments now send PayFast notifications to ${here}, so you can leave this variable as it is.${note}`);
   }
 
   return res.status(200).json({ checks });

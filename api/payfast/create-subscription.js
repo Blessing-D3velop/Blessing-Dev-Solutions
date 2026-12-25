@@ -80,10 +80,12 @@ async function handle(req, res) {
     return res.status(400).json({ error: "Please provide a valid plan, name and email address." });
   }
 
-  // Stable production address: used for the server-to-server ITN callback.
-  const siteUrl = (process.env.SITE_URL || `https://${req.headers.host}`).replace(/\/+$/, "");
-  // The address the customer is actually on: used to send them back after paying/cancelling.
+  // The address this request actually arrived on. It is the final address (a request that reached this
+  // function was not redirected), so PayFast's notification goes straight to a working address.
+  // SITE_URL is no longer used here, because if it points at an address that redirects, PayFast's
+  // notifications can be lost.
   const originUrl = `https://${req.headers.host}`;
+  const siteUrl = originUrl;
 
   const cleanName = name.trim().slice(0, 100);
   const nameParts = cleanName.split(/\s+/);
